@@ -989,6 +989,17 @@ int main(int argc, char* argv[])
 	constexpr int kMaxUpdatesStalled = 10'000;
 
 	
+	// Local patch: hand the human seat to the AI.
+	const bool aiHumanSeat = cmdLine.aiHumanSeat && !botPlugin;
+	if (aiHumanSeat)
+	{
+		const PlayerTypes seat = game.getActivePlayer();
+		gGlobals.getInitCore().setSlotStatus(seat, SS_COMPUTER); // Also updates isHuman().
+		// Saves can contain popups and diplomacy that were waiting for the human.
+		while (GET_PLAYER(seat).popFrontDiplomacy()) {}
+		while (GET_PLAYER(seat).popFrontPopup()) {}
+	}
+
 	if (!botPlugin)
 		game.setAIAutoPlay(kNumAIAutoplayTurns);
 
@@ -1047,6 +1058,9 @@ int main(int argc, char* argv[])
 
 	if (cmdLine.wantEndSave)
 	{
+		if (aiHumanSeat && activePlayer.isAlive())
+			gGlobals.getInitCore().setSlotStatus(activePlayer.getID(), SS_TAKEN); // Local patch: give the seat back.
+
 		if (!activePlayer.isAlive())
 		{
 			// game.reviveActivePlayer() doesn't work well.

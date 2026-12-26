@@ -17,6 +17,8 @@ CommandLine parseCommandLine(int argc, char** argv)
 	app.add_flag("--initial-save", config.wantInitialSave, "Make a 'manual' save after starting a new game or loading a scenario.");
 	app.add_flag("--end-save", config.wantEndSave, "Make a 'manual' save just before exiting. If the active player is no longer alive, a new active player will be picked.");
 
+	app.add_flag("--ai-human-seat", config.aiHumanSeat, "Let the AI play the human player's civ, instead of autoplay killing it. Ignored with --bot.");
+
 	try
 	{
 		app.parse(argc, argv);

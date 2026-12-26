@@ -11,6 +11,7 @@ struct CommandLine
 	int maxTurns = INT_MAX;
 	bool wantInitialSave = false;
 	bool wantEndSave = false;
+	bool aiHumanSeat = false; // Local patch.
 };
 
 CommandLine parseCommandLine(int argc, char** argv);

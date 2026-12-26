@@ -3958,7 +3958,8 @@ void CvGame::setAIAutoPlay(int iNewValue)
 	{
 		m_iAIAutoPlay = std::max(0, iNewValue);
 
-		if ((iOldValue == 0) && (getAIAutoPlay() > 0))
+		// Local patch: isHuman() check. If the AI has been given the active player's seat, there is no need to kill them.
+		if ((iOldValue == 0) && (getAIAutoPlay() > 0) && GET_PLAYER(getActivePlayer()).isHuman())
 		{
 			GET_PLAYER(getActivePlayer()).killUnits();
 			GET_PLAYER(getActivePlayer()).killCities();
