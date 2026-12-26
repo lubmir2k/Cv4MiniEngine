@@ -265,7 +265,9 @@ bool MyCvDLLPython::callFunction(const char* moduleName, const char* fxnName, Py
 
 bool MyCvDLLPython::callFunction(const char* moduleName, const char* fxnName, PyObject* fxnArg, long* result)
 {
-	assert(moduleName);
+	// Local patch: scenarios have no map script module (see getMapScriptModule). Report "not handled" so callers use the native default.
+	if (!moduleName)
+		return false;
 	return getPythonManager().tryCall(moduleName, fxnName, fxnArg, result);
 }
 
