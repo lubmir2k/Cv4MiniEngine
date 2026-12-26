@@ -478,6 +478,15 @@ static void startNewGame(const ProgressCallback& callback, bool isScenario)
 
 		if (!python.callFunction(PYWorldBuilderModule, "applyInitialItems", nullptr, &result) || result != 0)
 			throw std::runtime_error(PYWorldBuilderModule ".applyInitialItems failed.");
+
+		// Local patch: scenarios may only give starting plots. This only affects players with no units and no cities.
+		for (const auto i : range<PlayerTypes>(gGlobals.getMAX_CIV_PLAYERS()))
+		{
+			CvPlayer& player = CvPlayerAI::getPlayerNonInl(i);
+			if (player.isAlive() && player.getNumUnits() == 0 && player.getNumCities() == 0 && !player.getStartingPlot())
+				std::clog << "WARNING: Scenario player " << static_cast<int>(i) << " has no units, cities or starting plot." << std::endl;
+		}
+		game.initFreeUnits();
 	}
 	else
 	{
@@ -732,6 +741,8 @@ void StartScenarioGameState::onEnter(const ProgressCallback& progressCallback)
 	initCore.setClimate(static_cast<ClimateTypes>(encodedGameDesc[gameDescAddr++]));
 	initCore.setSeaLevel(static_cast<SeaLevelTypes>(encodedGameDesc[gameDescAddr++]));
 	initCore.setEra(static_cast<EraTypes>(encodedGameDesc[gameDescAddr++]));
+	if (initCore.getEra() == NO_ERA)
+		initCore.setEra(iniSettings.eraType); // Local patch: scenario has no Era (e.g. Earth18Civs). getEraInfo(-1) is out of bounds.
 	initCore.setGameSpeed(static_cast<GameSpeedTypes>(encodedGameDesc[gameDescAddr++]));
 	initCore.setCalendar(static_cast<CalendarTypes>(encodedGameDesc[gameDescAddr++]));
 	for ([[maybe_unused]] const int i : heck::range(encodedGameDesc[gameDescAddr++]))
