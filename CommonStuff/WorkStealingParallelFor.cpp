@@ -3,6 +3,7 @@
 #include "inc/CommonStuff/range.h"
 
 #include <thread>
+#include <vector>
 
 namespace heck
 {

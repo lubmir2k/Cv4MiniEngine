@@ -11,6 +11,7 @@
 #include <CommonStuff/range.h>
 
 #include <algorithm>
+#include <iomanip>
 #include <iostream>
 
 GameRunScope::GameRunScope()

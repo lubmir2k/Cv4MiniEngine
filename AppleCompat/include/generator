@@ -1,0 +1,124 @@
+// Minimal std::generator for standard libraries that lack it (Apple libc++, checked with Xcode 27.3).
+// Only on the include path for Apple builds. Covers what this project uses: co_yield of values and
+// lvalues, and iteration in a range-for. Not covered: elements_of (recursive yield) and allocators.
+#pragma once
+
+#include <version>
+
+#if defined(__cpp_lib_generator)
+#include_next <generator>
+#else
+
+#include <coroutine>
+#include <cstddef>
+#include <exception>
+#include <iterator>
+#include <memory>
+#include <ranges>
+#include <type_traits>
+#include <utility>
+
+namespace std
+{
+	template<class Ref, class V = void>
+	class generator : public ranges::view_interface<generator<Ref, V>>
+	{
+		using value = conditional_t<is_void_v<V>, remove_cvref_t<Ref>, V>;
+		using reference = conditional_t<is_void_v<V>, Ref&&, Ref>;
+
+	public:
+		using yielded = conditional_t<is_reference_v<reference>, reference, const reference&>;
+
+		class promise_type
+		{
+		public:
+			generator get_return_object() noexcept
+			{
+				return generator(coroutine_handle<promise_type>::from_promise(*this));
+			}
+			suspend_always initial_suspend() const noexcept { return {}; }
+			suspend_always final_suspend() const noexcept { return {}; }
+
+			suspend_always yield_value(yielded val) noexcept
+			{
+				mValue = addressof(val);
+				return {};
+			}
+
+			// Yielding an lvalue copies it, so that the consumer can't modify the coroutine's object.
+			auto yield_value(const remove_reference_t<yielded>& lval)
+				requires is_rvalue_reference_v<yielded> && constructible_from<remove_cvref_t<yielded>, const remove_reference_t<yielded>&>
+			{
+				struct Awaiter
+				{
+					remove_cvref_t<yielded> copy;
+					bool await_ready() const noexcept { return false; }
+					void await_suspend(coroutine_handle<promise_type> h) noexcept { h.promise().mValue = addressof(copy); }
+					void await_resume() const noexcept {}
+				};
+				return Awaiter{ lval };
+			}
+
+			void await_transform() = delete;
+			void return_void() const noexcept {}
+			void unhandled_exception() { throw; }
+
+		private:
+			friend class generator;
+			add_pointer_t<yielded> mValue = nullptr;
+		};
+
+		class iterator
+		{
+		public:
+			using value_type = value;
+			using difference_type = ptrdiff_t;
+
+			iterator(iterator&& other) noexcept : mHandle(exchange(other.mHandle, {})) {}
+			iterator& operator=(iterator&& other) noexcept
+			{
+				mHandle = exchange(other.mHandle, {});
+				return *this;
+			}
+
+			reference operator*() const { return static_cast<reference>(*mHandle.promise().mValue); }
+			iterator& operator++()
+			{
+				mHandle.resume();
+				return *this;
+			}
+			void operator++(int) { ++*this; }
+			friend bool operator==(const iterator& i, default_sentinel_t) { return i.mHandle.done(); }
+
+		private:
+			friend class generator;
+			explicit iterator(coroutine_handle<promise_type> h) noexcept : mHandle(h) {}
+			coroutine_handle<promise_type> mHandle;
+		};
+
+		generator(generator&& other) noexcept : mHandle(exchange(other.mHandle, {})) {}
+		generator& operator=(generator other) noexcept
+		{
+			swap(mHandle, other.mHandle);
+			return *this;
+		}
+		~generator()
+		{
+			if (mHandle)
+				mHandle.destroy();
+		}
+
+		iterator begin()
+		{
+			mHandle.resume();
+			return iterator(mHandle);
+		}
+		default_sentinel_t end() const noexcept { return default_sentinel; }
+
+	private:
+		explicit generator(coroutine_handle<promise_type> h) noexcept : mHandle(h) {}
+		coroutine_handle<promise_type> mHandle;
+	};
+}
+
+#endif

@@ -146,7 +146,8 @@ namespace heck
 			const size_t i = coord.x + coord.y * dim.x;
 			const size_t wordI = i / kBitsPerWord;
 			const size_t bitI = i % kBitsPerWord;
-			return bool((std::atomic_ref(words[wordI]).load(memorder) >> bitI) & 1);
+			// Only loads. The cast is for libc++, whose atomic_ref doesn't work on const types yet.
+			return bool((std::atomic_ref(const_cast<Word&>(words[wordI])).load(memorder) >> bitI) & 1);
 		}
 
 	private:

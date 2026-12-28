@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <execution>
 #include <ranges>
@@ -16,7 +17,8 @@ namespace heck
 			;
 	}
 
-	inline constexpr auto kDefaultParallelExecution = std::execution::par;
+	// By reference, as libc++ has made the policy types non-copyable.
+	inline constexpr const auto& kDefaultParallelExecution = std::execution::par;
 
 	template<class I, class F>
 	inline void parallelForEachN(I n, F&& f)

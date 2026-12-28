@@ -363,3 +363,7 @@ MigrationBackup/
 FodyWeavers.xsd
 *.bak
 *.csv
+
+# Apple build (AppleCompat/README.md)
+/.deps/
+/build/

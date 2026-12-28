@@ -9,6 +9,7 @@
 
 #include <fstream>
 #include <iomanip>
+#include <sstream>
 
 using heck::range;
 

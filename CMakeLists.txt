@@ -18,6 +18,12 @@ option(ENABLE_BUILD_ENGINE "Build the engine." ON)
 option(ENABLE_GAMECOREDLL_ENHANCEMENTS "Compile in the DLL enhancements that can be enabled via INI at runtime" OFF)
 option(ENABLE_AVX512 "Compile everything with AVX512/x86-64-v4 support." OFF)
 option(ENABLE_NFD "Use native file dialogs via nativefiledialog-extended. Don't enable on pure console systems." OFF)
+if (APPLE)
+	# The terminal UI has not been ported to macOS.
+	option(ENABLE_BUILD_TUI "Build the terminal UI game (needs SFML Audio, stb and s3tc). The headless engine doesn't need it." OFF)
+else()
+	option(ENABLE_BUILD_TUI "Build the terminal UI game (needs SFML Audio, stb and s3tc). The headless engine doesn't need it." ON)
+endif()
 option(ENABLE_PLAYER_BOT "Enable player bot support. Must be disabled if headers have not yet been generated." ON)
 
 # Break glass in case of emergency
@@ -26,7 +32,12 @@ option(ENABLE_PLAYER_BOT "Enable player bot support. Must be disabled if headers
 # Then, put "interceptor_via_lib:libpython2.7" in a text file and run with ASAN_OPTIONS=suppressions=supp.txt
 
 # =============================================================================
-find_package(SFML 3.1.0 COMPONENTS Audio System REQUIRED)
+if (ENABLE_BUILD_TUI)
+	find_package(SFML 3.1.0 COMPONENTS Audio System REQUIRED)
+else()
+	# CommonStuff only uses SFML's header-only UTF conversion.
+	find_path(SFML_INC_DIR "SFML/System/Utf.hpp" REQUIRED)
+endif()
 add_library(CommonStuff STATIC
 	"CommonStuff/DynamicLibrary.cpp"
 	"CommonStuff/PPM.cpp"
@@ -42,7 +53,11 @@ add_library(CommonStuff STATIC
 )
 target_include_directories(CommonStuff INTERFACE "CommonStuff/inc")
 #target_link_libraries(CommonStuff PRIVATE SFML::System)
-target_link_libraries(CommonStuff PRIVATE $<COMPILE_ONLY:SFML::System>)
+if (ENABLE_BUILD_TUI)
+	target_link_libraries(CommonStuff PRIVATE $<COMPILE_ONLY:SFML::System>)
+else()
+	target_include_directories(CommonStuff SYSTEM PRIVATE "${SFML_INC_DIR}")
+endif()
 
 # Solution-wide flags
 if (MSVC)
@@ -58,6 +73,20 @@ if (MSVC)
 		target_compile_options(CommonStuff PUBLIC /wd4275) # non-DLL-interface class 'class_1' used as base for DLL-interface class 'class_2'
 		target_compile_options(CommonStuff PUBLIC /wd5311) # warning C5311: A literal-operator-id of the form 'operator string-literal identifier' has been deprecated
 	endif()
+elseif (APPLE)
+	# See the comments in AppleCompat/include.
+	target_include_directories(CommonStuff BEFORE PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/AppleCompat/include")
+	target_compile_options(CommonStuff PUBLIC -include AppleCompatPrefix.h)
+	target_compile_options(CommonStuff PUBLIC -fexperimental-library) # std::execution
+	if (CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+		find_path(SIMDE_INC_DIR "simde/x86/avx2.h" REQUIRED)
+		target_include_directories(CommonStuff SYSTEM PUBLIC "${SIMDE_INC_DIR}")
+		# Clang fuses multiply-add by default on arm64, which changes float results compared to x86.
+		target_compile_options(CommonStuff PUBLIC -ffp-contract=off)
+	else()
+		target_compile_options(CommonStuff PUBLIC -march=x86-64-v3)
+	endif()
+	add_compile_options(-fdiagnostics-color=always)
 else()
 	target_compile_options(CommonStuff PUBLIC -march=x86-64-v3)
 
@@ -86,7 +115,7 @@ foreach(FLAG -Wall -Wextra -Wpedantic -Wno-range-loop-construct -Wno-extra-semi 
 	AddGccStyleOption(CommonStuff PUBLIC ${FLAG})
 endforeach()
 
-if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 	target_compile_options(CommonStuff PUBLIC -Wno-undefined-inline -Wno-extra-qualification)
 endif()
 
@@ -161,6 +190,9 @@ target_link_libraries(CvGameCoreDLL PUBLIC CommonStuff)
 
 if (WIN32)
 	target_link_libraries(CvGameCoreDLL PRIVATE winmm.lib)
+elseif (APPLE)
+	# Unlike on Linux, a shared library can't leave the Python symbols undefined.
+	target_link_libraries(CvGameCoreDLL PUBLIC Python2::Python)
 endif()
 
 if (ENABLE_GAMECOREDLL_ENHANCEMENTS)
@@ -194,6 +226,7 @@ if (ENABLE_BUILD_ENGINE)
 	target_link_libraries(FAStar PRIVATE CommonStuff)
 	target_link_libraries(FAStar PRIVATE $<COMPILE_ONLY:CvGameCoreDLL>)
 	# ============================================================================= HeckTUI
+	if (ENABLE_BUILD_TUI)
 	file(GLOB SRCS "HeckConsoleUI/*.cpp")
 	add_library(HeckTUI SHARED)
 	target_sources(
@@ -211,6 +244,7 @@ if (ENABLE_BUILD_ENGINE)
 	add_executable(HeckTUIInputTest ${SRCS})
 	target_link_libraries(HeckTUIInputTest PRIVATE CommonStuff)
 	target_link_libraries(HeckTUIInputTest PRIVATE HeckTUI)
+	endif()
 	# ============================================================================= Cv4CommonEngineLib
 	file(GLOB_RECURSE SRCS "Cv4CommonEngineLib/*.cpp")
 	add_library(Cv4CommonEngineLib STATIC)
@@ -253,8 +287,13 @@ if (ENABLE_BUILD_ENGINE)
 			${SRCS}
 	)
 	target_link_libraries(Cv4HeadlessMiniEngine PRIVATE Cv4CommonEngineLib)
+	if (APPLE)
+		find_path(CLI11_INC_DIR "CLI11.hpp" REQUIRED)
+		target_include_directories(Cv4HeadlessMiniEngine SYSTEM PRIVATE "${CLI11_INC_DIR}")
+	endif()
 
 	# ============================================================================= Cv4MiniEngine
+	if (ENABLE_BUILD_TUI)
 	file(GLOB_RECURSE SRCS "CmdCiv4/*.cpp")
 	find_path(S3TC_DIR "s3tc.cpp" REQUIRED)
 	add_executable(Cv4MiniEngine)
@@ -319,6 +358,7 @@ if (ENABLE_BUILD_ENGINE)
 	else()
 		message(WARNING "Git not found. Can't embed version string.")
 	endif()
+	endif() # ENABLE_BUILD_TUI
 	# ============================================================================= Player Bot
 	if (ENABLE_PLAYER_BOT)
 		target_compile_definitions(CvGameCoreDLL PUBLIC ENABLE_PLAYER_BOT=1)
@@ -381,11 +421,14 @@ if (ENABLE_BUILD_ENGINE)
 	# ============================================================================= Install
 
 	# What is this. "RPATH"? Why can't you just search for libs in the current directory?
-	set_target_properties(Cv4MiniEngine PROPERTIES INSTALL_RPATH .)
 	set_target_properties(Cv4HeadlessMiniEngine PROPERTIES INSTALL_RPATH .)
-	set_target_properties(HeckTUIInputTest PROPERTIES INSTALL_RPATH .)
 
-	install(TARGETS Cv4HeadlessMiniEngine Cv4MiniEngine HeckTUIInputTest DESTINATION .)
+	install(TARGETS Cv4HeadlessMiniEngine DESTINATION .)
+
+	if (ENABLE_BUILD_TUI)
+	set_target_properties(Cv4MiniEngine PROPERTIES INSTALL_RPATH .)
+	set_target_properties(HeckTUIInputTest PROPERTIES INSTALL_RPATH .)
+	install(TARGETS Cv4MiniEngine HeckTUIInputTest DESTINATION .)
 	
 	# SFML too as we're building from source.
 	install(IMPORTED_RUNTIME_ARTIFACTS SFML::Audio SFML::System DESTINATION .)
@@ -401,6 +444,7 @@ if (ENABLE_BUILD_ENGINE)
 	else()
 		install(TARGETS HeckTUI LIBRARY DESTINATION .)
 	endif()
+	endif() # ENABLE_BUILD_TUI
 
 	#install(IMPORTED_RUNTIME_ARTIFACTS Python2::Python DESTINATION .) # This doesn't work.
 	# Python lib is static on Windows.
