@@ -63,4 +63,12 @@ End saves are not byte-identical, for two harmless reasons:
 - Padding bytes of `OrderData` and `TradeData` are saved uninitialised. They also differ between two runs
   on the same machine.
 
-Not covered: other map scripts, mods, player bots, longer games, and loading a Mac save on Windows.
+A later round, with the Windows build of `49e9a9c`, was byte-identical too: a new game played to its end (443
+turns, a cultural victory), 100 turns on the Pangaea map, and 20 turns on Windows from a save made on the Mac.
+Big_and_Small also matched, but both builds then ignored its overlap option (see `CyEnumBinding.h`), so that
+map now comes out differently.
+
+All 34 map scripts of the game play 100 turns on the Mac. Nine of them are byte-identical on Windows with that
+fix: Big_and_Small, Great_Plains, Hub, Maze, Medium_and_Small, Ring, Tectonics, Tilted_Axis and Wheel.
+
+Not covered: mods, player bots, and the other map scripts on Windows.
